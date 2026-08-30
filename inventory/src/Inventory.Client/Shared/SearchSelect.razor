@@ -1,0 +1,133 @@
+<div class="ss">
+    <input type="text"
+           class="form-control @CssClass"
+           value="@query"
+           placeholder="@Placeholder"
+           @onfocus="OnFocus"
+           @oninput="OnInput"
+           @onfocusout="OnBlur" />
+
+    @if (open)
+    {
+        <div class="ss-menu">
+            @if (filtered.Count == 0)
+            {
+                <div class="ss-empty">موردی یافت نشد</div>
+            }
+            else
+            {
+                @foreach (var it in filtered)
+                {
+                    <div class="ss-item @(it.Id == Value ? "selected" : "")" @onmousedown="@(() => Select(it))" @onmousedown:preventDefault="true">
+                        @it.Name
+                    </div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<LookupItem> Items { get; set; } = new();
+    [Parameter] public int Value { get; set; }
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "انتخاب کنید…";
+    [Parameter] public string CssClass { get; set; } = "";
+
+    private string query = "";
+    private bool open;
+
+    private List<LookupItem> filtered
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(query)) return Items;
+            var q = Norm(query);
+            return Items.Where(i => Norm(i.Name).Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    /// <summary>
+    /// نرمال‌سازی جستجو: حذف فاصله/زیرخط/نیم‌فاصله، معادل‌سازی حروف عربی و انگلیسی
+    /// و ارقام فارسی/عربی — تا «Ali Ahmadi», «علی احمدی» و «علیا حم دی» همه پیدا شوند.
+    /// </summary>
+    internal static string Norm(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "";
+        var sb = new System.Text.StringBuilder(s.Length);
+        foreach (var c in s.Trim())
+        {
+            switch (c)
+            {
+                case ' ' or '\u200c' or '_' or '-' or '.' or ',' or '،' or '\'' or '"':
+                    continue; // فاصله و علائم جداکننده نادیده گرفته می‌شوند
+                case 'ي': sb.Append('ی'); break;
+                case 'ك': sb.Append('ک'); break;
+                case 'ة': sb.Append('ه'); break;
+                case 'ؤ': sb.Append('و'); break;
+                case 'أ' or 'إ': sb.Append('ا'); break;
+                case 'I' or 'i' or 'l': sb.Append('i'); break; // شباهت تایپی رایج
+                case >= '\u06F0' and <= '\u06F9' or >= '\u0660' and <= '\u0669': // ارقام فارسی/عربی → لاتین
+                    sb.Append((char)('0' + (((c >= '\u06F0') && (c <= '\u06F9')) ? c - '\u06F0' : c - '\u0660')));
+                    break;
+                default: sb.Append(c); break;
+            }
+        }
+        return sb.ToString().ToLowerInvariant();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Value > 0 && string.IsNullOrEmpty(query))
+        {
+            var sel = Items.FirstOrDefault(i => i.Id == Value);
+            if (sel is not null) query = sel.Name;
+        }
+        if (Value == 0 && !string.IsNullOrEmpty(query) && !focused)
+        {
+            // مقدار پاک شده — فقط در صورت عدم فوکوس
+            var exists = Items.Any(i => i.Name == query);
+            if (!exists) query = "";
+        }
+    }
+
+    private bool focused;
+
+    private void OnFocus()
+    {
+        focused = true;
+        open = true;
+        if (Value > 0)
+        {
+            var sel = Items.FirstOrDefault(i => i.Id == Value);
+            if (sel is not null) query = sel.Name;
+        }
+    }
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        query = e.Value?.ToString() ?? "";
+        open = true;
+    }
+
+    private async Task OnBlur()
+    {
+        focused = false;
+        await Task.Delay(160);
+        open = false;
+        // اگر متن انتخابی مطابق نیست، برگرد به نام گزینه انتخاب‌شده
+        var sel = Items.FirstOrDefault(i => i.Id == Value);
+        query = sel?.Name ?? "";
+    }
+
+    private async Task Select(LookupItem item)
+    {
+        query = item.Name;
+        open = false;
+        if (Value != item.Id)
+        {
+            Value = item.Id;
+            await ValueChanged.InvokeAsync(item.Id);
+        }
+    }
+}
