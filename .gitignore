@@ -1,0 +1,8 @@
+bin/
+obj/
+publish/
+*.user
+.vs/
+src/Inventory.Api/wwwroot/
+*.db-shm
+*.db-wal
